@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>XElite Bus Admin</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+
+<style>
+body{
+  margin:0;
+  font-family:Arial, sans-serif;
+  background:#f4f6f9;
+}
+
+/* HEADER */
+header{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  padding:15px 20px;
+  background:#1e1e2f;
+  color:white;
+}
+
+.logo{
+  font-size:20px;
+  font-weight:bold;
+  color:orange;
+}
+
+.profile{
+  position:relative;
+  cursor:pointer;
+}
+
+.profile-icon{
+  width:35px;
+  height:35px;
+  background:white;
+  border-radius:50%;
+}
+
+.tooltip{
+  position:absolute;
+  top:45px;
+  right:0;
+  background:white;
+  color:black;
+  padding:10px;
+  border-radius:8px;
+  display:none;
+  box-shadow:0 2px 8px rgba(0,0,0,0.2);
+}
+
+.profile:hover .tooltip{
+  display:block;
+}
+
+/* MAIN */
+.container{
+  padding:20px;
+}
+
+/* BUS CARD */
+.bus-card{
+  background:white;
+  padding:20px;
+  border-radius:12px;
+  box-shadow:0 4px 10px rgba(0,0,0,0.1);
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  flex-wrap:wrap;
+}
+
+.bus-info{
+  display:flex;
+  flex-direction:column;
+}
+
+.bus-route{
+  font-size:18px;
+  font-weight:bold;
+}
+
+.bus-number{
+  color:gray;
+  margin-top:5px;
+}
+
+.view-btn{
+  padding:8px 14px;
+  border:none;
+  background:#ff8800;
+  color:white;
+  border-radius:6px;
+  cursor:pointer;
+  margin-top:10px;
+}
+
+/* MAP SECTION */
+#mapSection{
+  display:none;
+}
+
+#map{
+  height:320px;
+  border-radius:10px;
+  margin-bottom:15px;
+}
+
+.point-details{
+  background:white;
+  padding:15px;
+  border-radius:10px;
+}
+
+input, textarea{
+  width:100%;
+  padding:8px;
+  margin-bottom:10px;
+  border-radius:6px;
+  border:1px solid #ccc;
+}
+
+button{
+  padding:8px 12px;
+  border:none;
+  border-radius:6px;
+  cursor:pointer;
+  margin-right:5px;
+}
+
+.test-btn{ background:#007bff; color:white; }
+.save-btn{ background:green; color:white; }
+.delete-btn{ background:red; color:white; }
+.back-btn{ background:#444; color:white; margin-bottom:10px; }
+
+@media(max-width:600px){
+  .bus-card{
+    flex-direction:column;
+    align-items:flex-start;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <div class="logo">XElite</div>
+  <div class="profile">
+    <div class="profile-icon"></div>
+    <div class="tooltip">
+      <strong>Hitesh Sharma</strong><br>Admin
+    </div>
+  </div>
+</header>
+
+<div class="container">
+
+<div id="homeSection">
+  <div class="bus-card">
+    <div class="bus-info">
+      <div class="bus-route">Indore to Mumbai</div>
+      <div class="bus-number">MP09DP5050</div>
+    </div>
+    <button class="view-btn" onclick="openRoute()">View Route</button>
+  </div>
+</div>
+
+<div id="mapSection">
+  <button class="back-btn" onclick="goBack()">Back</button>
+  <div id="map"></div>
+
+  <div class="point-details" id="pointDetails" style="display:none;">
+    <h4>Point Details</h4>
+    <input type="text" id="pointName" placeholder="Point Name">
+    <input type="number" id="lat" placeholder="Latitude">
+    <input type="number" id="lng" placeholder="Longitude">
+    <input type="text" id="googleLink" placeholder="Paste Google Maps link (optional)">
+    <textarea id="announcementText" placeholder="Announcement text"></textarea>
+
+    <button class="test-btn" onclick="testVoice()">Test Voice</button>
+    <button class="save-btn" onclick="savePoint()">Save</button>
+    <button class="delete-btn" onclick="deletePoint()">Delete</button>
+  </div>
+</div>
+
+</div>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script>
+
+let map;
+let markers=[];
+let selectedMarker=null;
+let selectedIndex=null;
+
+let points=[
+ {name:"Indore Stop", lat:22.7196, lng:75.8577, text:"Welcome to Indore Stop"},
+ {name:"Mumbai Stop", lat:19.0760, lng:72.8777, text:"Welcome to Mumbai"}
+];
+
+function openRoute(){
+ document.getElementById("homeSection").style.display="none";
+ document.getElementById("mapSection").style.display="block";
+ setTimeout(initMap,200);
+}
+
+function goBack(){
+ document.getElementById("mapSection").style.display="none";
+ document.getElementById("homeSection").style.display="block";
+}
+
+function initMap(){
+ map=L.map('map').setView([21.5,75],6);
+
+ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+  attribution:'© OpenStreetMap'
+ }).addTo(map);
+
+ loadMarkers();
+
+ map.on('click',function(e){
+  addPoint(e.latlng.lat,e.latlng.lng);
+ });
+}
+
+function loadMarkers(){
+ markers.forEach(m=>map.removeLayer(m));
+ markers=[];
+
+ points.forEach((point,index)=>{
+  let marker=L.marker([point.lat,point.lng],{draggable:true}).addTo(map);
+
+  marker.on('click',function(){
+    selectedMarker=marker;
+    selectedIndex=index;
+    showDetails(point);
+  });
+
+  marker.on('dragend',function(e){
+    points[index].lat=e.target.getLatLng().lat;
+    points[index].lng=e.target.getLatLng().lng;
+  });
+
+  markers.push(marker);
+ });
+}
+
+function addPoint(lat,lng){
+ let newPoint={name:"New Point",lat:lat,lng:lng,text:"New announcement"};
+ points.push(newPoint);
+ loadMarkers();
+}
+
+function showDetails(point){
+ document.getElementById("pointDetails").style.display="block";
+ document.getElementById("pointName").value=point.name;
+ document.getElementById("lat").value=point.lat;
+ document.getElementById("lng").value=point.lng;
+ document.getElementById("announcementText").value=point.text;
+}
+
+function savePoint(){
+ let name=document.getElementById("pointName").value;
+ let lat=parseFloat(document.getElementById("lat").value);
+ let lng=parseFloat(document.getElementById("lng").value);
+ let text=document.getElementById("announcementText").value;
+ let googleLink=document.getElementById("googleLink").value;
+
+ if(googleLink){
+  let coords=googleLink.match(/@(-?\d+\.?\d*),(-?\d+\.?\d*)/);
+  if(coords){
+    lat=parseFloat(coords[1]);
+    lng=parseFloat(coords[2]);
+  }
+ }
+
+ points[selectedIndex]={name,lat,lng,text};
+ loadMarkers();
+ alert("Point Updated");
+}
+
+function deletePoint(){
+ if(selectedIndex!==null){
+  points.splice(selectedIndex,1);
+  document.getElementById("pointDetails").style.display="none";
+  loadMarkers();
+ }
+}
+
+/* Indian Female Voice Selection */
+function testVoice(){
+ let text=document.getElementById("announcementText").value;
+ let voices=window.speechSynthesis.getVoices();
+ let indianVoice=voices.find(v=>v.lang.includes("en-IN") && v.name.toLowerCase().includes("female"));
+ let speech=new SpeechSynthesisUtterance(text);
+ speech.voice=indianVoice || voices.find(v=>v.lang.includes("en-IN")) || voices[0];
+ speech.lang="en-IN";
+ window.speechSynthesis.speak(speech);
+}
+
+</script>
+
+</body>
+</html>
